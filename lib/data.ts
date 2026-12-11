@@ -76,18 +76,24 @@ const RECENT_MATCH_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Statistics for a small batch of finished matches. An old finished match
- * never changes, so its batch is kept for a month. A batch holding a recently
- * finished match (`recent`) is refreshed every 10 minutes instead. Batches
- * are small on purpose: each one finishes in a second or two, which keeps any
- * single cached call short.
+ * with statistics never changes, so its batch is kept for a month. A batch
+ * holding a recently finished match (`recent`) is refreshed every 10 minutes
+ * instead. A batch where FACEIT had no statistics for some match is asked
+ * for again every hour, however old the match is: a rescheduled match can be
+ * closed by an admin long before it is really played, and its statistics
+ * only appear afterwards. Batches are small on purpose: each one finishes in
+ * a second or two, which keeps any single cached call short.
  */
 async function fetchMatchStatsChunk(matchIds: string[], recent: boolean): Promise<(RawMatchStats | null)[]> {
   // "remote" asks the host (Vercel) to keep these in a shared, durable cache,
   // so a new server instance does not ask FACEIT for every match again.
   "use cache: remote";
+  const results = await Promise.all(matchIds.map(async (id) => slimMatchStats(await getMatchStats(id))));
+  // Exactly one cacheLife call runs, chosen once the answers are known.
   if (recent) cacheLife({ stale: 300, revalidate: 600, expire: 86400 });
+  else if (results.some((stats) => stats === null)) cacheLife({ stale: 300, revalidate: 3600, expire: 86400 });
   else cacheLife({ stale: 300, revalidate: 2592000, expire: 31536000 });
-  return Promise.all(matchIds.map(async (id) => slimMatchStats(await getMatchStats(id))));
+  return results;
 }
 
 /**

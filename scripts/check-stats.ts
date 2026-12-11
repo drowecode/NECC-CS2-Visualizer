@@ -64,6 +64,16 @@ async function main() {
           `[${stage}, finished ${finished}]  (${match.id})`,
       );
     }
+    // Finished playoff matches the site treats as forfeits: no map with real round scores.
+    const counted = new Set(matches.map((match) => match.id));
+    for (const match of playoffs.filter((m) => m.status === "finished" && !counted.has(m.id))) {
+      const finished = match.finishedAt ? new Date(match.finishedAt).toISOString().slice(0, 10) : "no finish time";
+      const maps = match.maps.map((map) => map.scores.join("-")).join(", ") || "no map scores";
+      console.log(
+        `  shown as a forfeit: ${match.teamNames[0]} ${match.mapScore[0]}-${match.mapScore[1]} ${match.teamNames[1]}  ` +
+          `[PLAYOFFS, finished ${finished}, maps: ${maps}]  (${match.id})`,
+      );
+    }
     const unknownTeams = stats.players.filter((p) => p.teamName === "Unknown team").length;
     if (unknownTeams) console.log(`  players whose team could not be matched: ${unknownTeams}`);
 
